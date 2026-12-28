@@ -87,7 +87,7 @@ const views={
   return`<div class="card"><div class="big">${Math.round(left)}</div>kcal left today<div class="bar" style="margin-top:12px"><i style="width:${Math.min(100,t[0]/g.n[0]*100)}%"></i></div><small>${Math.round(t[0])} eaten of ${g.n[0]}</small></div>
   <h2>What did you eat?</h2><form class="form" data-f="meal"><select name="meal" aria-label="Meal"><option>Breakfast</option><option>Lunch</option><option>Snack</option><option>Dinner</option></select><input type="text" name="text" placeholder="2 roti ani dal, 100g paneer" aria-label="Food eaten" required><button class="on">Check</button></form>
   ${draft.length?`<h2>Check the portions</h2>${draft.map((d,i)=>`<div class="row"><span>${d.f.name}<small>${Math.round(d.f.n[0]*d.q)} kcal, 1 = ${d.f.unit}</small></span><input type="number" min="0" step="any" value="${+d.q.toFixed(2)}" data-q="${i}" aria-label="Quantity"></div>`).join('')}<button class="on" data-a="add">Save meal</button>`:''}
-  ${missed.length?`<p>Not in the starter list yet: ${esc(missed.join(', '))}</p>`:''}
+  ${missed.length?`<p>Not added: ${esc(missed.join(', '))}</p>`:''}
   <h2>Eaten today</h2>${(S.log[today]||[]).map((x,i)=>`<div class="row"><span>${x.name} × ${x.q}<small>${x.meal}, ${Math.round(x.n[0])} kcal</small></span><button data-a="del" data-i="${i}" aria-label="Delete">✕</button></div>`).join('')||'<p>Nothing logged yet.</p>'}
   <div class="row"><span>Water<small>${w} of ${g.water} glasses</small></span><button data-a="water">+1 glass</button></div>`},
  Nutrition(){const g=goals(),t=total(today);return`<h1>Nutrition</h1>${['Calories','Protein','Carbs','Fat','Fibre'].map((l,i)=>bar(l,t[i],g.n[i],i?'g':'kcal',['#ffb547','#7ed08c','#6fc3ff','#ff8a7a','#c7a6ff'][i])).join('')}<h2>To reach your goal</h2>${suggest(g.n[0]-t[0],g.n[1]-t[1])}<p>Values are approximate. Oil and portion size change them.</p>`},
@@ -106,7 +106,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const k=e.target
  if(k==='login'){const r=await db.auth.signInWithPassword({email:f.email,password:f.pw});if(r.error){msg=r.error.message;return render()}user=r.data.user;msg='';return load()}
  if(today!==new Date().toLocaleDateString('en-CA'))return location.reload();
  if(k==='profile'){S.profile={age:+f.age,sex:f.sex,height:+f.height,weight:+f.weight,act:+f.act}}
- if(k==='meal'){parse(f.text);draft.meal=f.meal}if(k==='weight')S.weight[today]=+f.kg;if(k!=='meal')save();render()});
+ if(k==='meal'){parse(f.text);draft.meal=f.meal;msg='';
+  if(missed.length){e.target.querySelector('button').textContent='Checking…';e.target.querySelector('button').disabled=true;
+   const r=await db.functions.invoke('food',{body:{text:missed.join(', ')}});
+   const items=(r.data?.items||[]).filter(x=>Array.isArray(x.n)&&x.n.length===5&&x.n.every(v=>Number.isFinite(+v)&&+v>=0));
+   if(items.length){items.forEach(x=>draft.push({f:{name:esc(x.name)+' (AI estimate)',unit:esc(x.unit),n:x.n.map(Number)},q:+x.q>0?+x.q:1}));missed=[]}
+   else msg='Gemini could not add: '+(r.data?.error||r.error?.message||'no food found')}}if(k==='weight')S.weight[today]=+f.kg;if(k!=='meal')save();render()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden||!user)return;if(today!==new Date().toLocaleDateString('en-CA'))location.reload();else if(!draft.length)load()});
 db.auth.getSession().then(({data})=>{user=data.session?.user||null;user?load():render()});
 </script></body></html>
